@@ -111,6 +111,29 @@ h1{font-size:30px;font-weight:900;letter-spacing:-.5px}
 .empty{text-align:center;color:var(--mut);padding:26px 10px;font-weight:600;line-height:1.5}
 h2{font-size:18px;font-weight:800;margin:22px 6px 10px}
 
+/* Итоги турнира */
+#finish{margin-top:14px}
+#addon-info{margin:12px 4px;color:var(--gold)}
+#plist .prow{gap:8px}
+@media(max-width:390px){
+  #plist .chip{padding:10px 9px}
+  #plist .ava{width:32px;height:32px;border-radius:11px}
+  #plist .prow{padding-inline:6px;gap:6px}
+}
+.ledger{padding:0;overflow-x:auto;border-radius:20px;user-select:text;-webkit-user-select:text}
+.ledger table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.ledger th,.ledger td{text-align:right;padding:13px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}
+.ledger th{background:#39202c;font-size:13px}
+.ledger tr:last-child td{border:0}
+.ledger td:first-child,.ledger th:first-child{text-align:left}
+#scores :is(th,td):first-child{position:sticky;left:0;background:#211a23;min-width:clamp(100px,30vw,150px);max-width:38vw;white-space:normal;overflow-wrap:anywhere}
+#scores td:last-child{font-weight:900}
+#transfers :is(td,th):not(:nth-child(2)){white-space:normal;overflow-wrap:anywhere}
+#transfers :nth-child(2){text-align:center;font-weight:800}
+#rent-info{margin:14px 0 0}
+#rent-info small{display:block;color:var(--mut);font-weight:500;margin-top:5px;overflow-wrap:anywhere}
+.fld select{color-scheme:dark;color:white;background:#29232d;width:100%;border:1px solid var(--line);border-radius:18px;padding:14px;font:inherit}
+
 /* nav */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;align-items:flex-end;
   padding:26px 18px calc(12px + var(--sab));background:linear-gradient(to top,#050407 55%,transparent)}
@@ -221,8 +244,24 @@ nav button.on svg{opacity:1;width:28px;height:28px}
     <button class="round" data-act="addplayer" aria-label="Добавить"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
   <div class="card"><div class="lbl">Призовой банк</div><div class="bank" id="bank">0 ₽</div><div id="prizes"></div></div>
+  <div id="finish" hidden>
+    <button class="btn pri" data-act="results">Финальный расчёт</button>
+  </div>
+  <div id="addon-info" class="note"></div>
   <h2 id="plh">За столом</h2>
   <div class="card list" id="plist"></div>
+</section>
+
+<section class="screen" id="s-results">
+  <div class="head"><h1>Итоги турнира</h1><button class="pill" data-tab="players">Назад</button></div>
+  <div class="card"><div class="lbl">Призовой банк</div><div class="bank" id="final-bank"></div>
+    <button class="btn" id="rent-info" data-act="rent"></button>
+  </div>
+  <h2>Результаты, ₽</h2>
+  <div class="card ledger" id="scores"></div>
+  <p class="note">Листайте таблицу вправо, чтобы увидеть все взносы и призовые.</p>
+  <h2 id="transfer-title">Переводы</h2>
+  <div class="card ledger" id="transfers"></div>
 </section>
 
 <!-- КЭШ: ИГРА -->
@@ -292,7 +331,7 @@ const mk=(sb,bb)=>({type:'level',sb,bb,min:15});
 const brk=(min)=>({type:'break',min:min||10});
 function defaults(){
   return {
-    cfg:{buyin:1000,stack:10000,maxRe:3,reUntil:6,sound:true},
+    cfg:{buyin:1000,stack:10000,maxRe:3,reUntil:6,sound:true,addonLevel:0,addonPrice:4000,addonChips:20000},
     levels:[mk(25,50),mk(50,100),mk(75,150),mk(100,200),mk(150,300),mk(200,400),brk(),
             mk(300,600),mk(400,800),mk(500,1000),mk(600,1200),mk(800,1600),mk(1000,2000),brk(),
             mk(1500,3000),mk(2000,4000),mk(3000,6000),mk(4000,8000)],
@@ -308,6 +347,7 @@ function cashDefaults(){
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));
     if(s&&Array.isArray(s.levels)&&s.levels.length&&s.t&&s.cfg&&Array.isArray(s.players)){
+      s.cfg={...defaults().cfg,...s.cfg};
       if(s.mode!=='cash')s.mode='tour';
       if(!s.cash||!s.cash.cfg||!Array.isArray(s.cash.players)||!s.cash.t)s.cash=cashDefaults();
       return s;}}catch(e){}
@@ -329,6 +369,11 @@ const levelNo=i=>S.levels.slice(0,i+1).filter(l=>l.type==='level').length;
 const dur=i=>S.levels[i].min*60000;
 const active=()=>S.players.filter(p=>!p.out);
 const entries=()=>S.players.reduce((a,p)=>a+p.entries,0);
+const finished=()=>S.players.length>1&&active().length===1;
+const addonOpen=()=>S.levels[S.t.idx].type==='level'&&S.t.remain>0&&
+  S.cfg.addonLevel===levelNo(S.t.idx)&&!finished();
+const paid=p=>p.entries*S.cfg.buyin+(p.addon?.price||0);
+const bankTotal=()=>S.players.reduce((sum,p)=>sum+paid(p),0);
 const reOpen=()=>levelNo(S.t.idx)<=S.cfg.reUntil;
 const int=(id,min,def)=>{const v=parseInt($(id).value,10);return isFinite(v)&&v>=min?v:def;};
 
@@ -453,13 +498,16 @@ function renderStats(){
   const a=active().length,e=entries();
   $('st-pl').textContent=a+' / '+S.players.length;
   $('st-ent').textContent=e;
-  $('st-bank').textContent=n(e*S.cfg.buyin)+' ₽';
+  $('st-bank').textContent=n(bankTotal())+' ₽';
   let bb=0;for(let i=S.t.idx;i>=0;i--)if(S.levels[i].type==='level'){bb=S.levels[i].bb;break;}
-  const avg=a?e*S.cfg.stack/a:0;
+  const chips=S.players.reduce((sum,p)=>sum+(p.addon?.chips||0),e*S.cfg.stack);
+  const avg=a?chips/a:0;
   $('st-avg').textContent=a?n(avg):'—';
   $('avglbl').textContent=(a&&bb?'Ср. стек':'Средний стек')+(a&&bb?' · '+Math.round(avg/bb)+' BB':'');
-  const o=reOpen();$('redot').classList.toggle('off',!o);
-  $('retxt').textContent=o?'Реентри открыто до конца уровня '+S.cfg.reUntil:'Реентри закрыто';
+  const o=reOpen(),addon=addonOpen();
+  $('redot').classList.toggle('off',!o&&!addon);
+  $('retxt').textContent=addon?'Аддон открыт · '+(o?'реентри открыто':'реентри закрыто'):
+    o?'Реентри открыто до конца уровня '+S.cfg.reUntil:'Реентри закрыто';
 }
 function renderStruct(){
   const c=S.cfg;
@@ -473,7 +521,7 @@ function renderStruct(){
     const cls=(i===S.t.idx?' cur':i<S.t.idx?' past':'');
     if(l.type==='break')return '<div class="row brk'+cls+'" data-act="editlevel" data-i="'+i+'"><div class="num">☕</div><div class="b">Перерыв</div><div class="m">'+l.min+' мин</div></div>';
     no++;
-    return '<div class="row'+cls+'" data-act="editlevel" data-i="'+i+'"><div class="num">'+no+'</div><div class="b">'+n(l.sb)+' / '+n(l.bb)+'</div><div class="m">'+l.min+' мин</div></div>';
+    return '<div class="row'+cls+'" data-act="editlevel" data-i="'+i+'"><div class="num">'+no+'</div><div class="b">'+n(l.sb)+' / '+n(l.bb)+(no===c.addonLevel?' · Аддон':'')+'</div><div class="m">'+l.min+' мин</div></div>';
   }).join('');
 }
 function places(){
@@ -483,7 +531,7 @@ function places(){
   return m;
 }
 function payouts(){
-  const e=entries(),bank=e*S.cfg.buyin,pct=e>=10?[50,30,20]:[65,35];
+  const e=entries(),bank=bankTotal(),pct=e>=10&&S.players.length>=3?[50,30,20]:[65,35];
   const amts=pct.map(p=>Math.round(bank*p/10000)*100);
   amts[0]+=bank-amts.reduce((a,b)=>a+b,0);
   return {bank,pct,amts};
@@ -498,21 +546,25 @@ function renderPlayers(){
     '<div class="lbl">Добавьте игроков, и призовые посчитаются сами</div>';
   $('plh').textContent='За столом: '+active().length+' из '+S.players.length;
   const list=S.players.map((p,i)=>({p,i})).sort((a,b)=>(a.p.out-b.p.out)||((pm[a.p.id]||0)-(pm[b.p.id]||0))||(a.i-b.i));
-  const canRe=reOpen();
+  const canRe=reOpen(),offer=addonOpen();
+  $('finish').hidden=!finished();
+  $('addon-info').textContent=offer?'Аддон · +'+n(S.cfg.addonChips)+' фишек за '+n(S.cfg.addonPrice)+' ₽':'';
+  $('addon-info').hidden=!offer;
   $('plist').innerHTML=list.length?list.map(({p,i})=>{
     const re=p.entries-1;
     let right;
-    if(!p.out)right=pm[p.id]===1?'<span class="chip acc">🏆 Победа</span>':'<button class="chip" data-act="bust" data-id="'+p.id+'">Вылет</button>';
+    if(!p.out)right=S.players.length===1?'':pm[p.id]===1?'<span class="chip acc">🏆 Победа</span>':'<button class="chip" data-act="bust" data-id="'+p.id+'">Вылет</button>';
     else right=(canRe&&re<S.cfg.maxRe)?'<button class="chip acc" data-act="reentry" data-id="'+p.id+'">Реентри</button>':'<span class="chip">'+pm[p.id]+' место</span>';
+    if(offer&&!p.out&&!p.addon)right='<button class="chip acc" data-act="addon" data-id="'+p.id+'">Аддон</button>'+right;
     return '<div class="prow'+(p.out?' out':'')+'" data-act="player" data-id="'+p.id+'">'+
       '<div class="ava" style="background:linear-gradient(135deg,'+GR[i%GR.length]+')">'+esc((p.name[0]||'?').toUpperCase())+'</div>'+
-      '<div class="pinfo"><b>'+esc(p.name)+'</b><span>'+(p.out?pm[p.id]+' место · ':'')+'реентри '+re+' / '+S.cfg.maxRe+'</span></div>'+right+'</div>';
+      '<div class="pinfo"><b>'+esc(p.name)+'</b><span>'+(p.out?pm[p.id]+' место · ':'')+'реентри '+re+' / '+S.cfg.maxRe+(p.addon?' · аддон ✓':'')+'</span></div>'+right+'</div>';
   }).join(''):'<div class="empty">Пока никого нет.<br>Нажмите «+», чтобы добавить игроков.</div>';
 }
-function renderAll(){renderTimer();renderStats();renderStruct();renderPlayers();renderCash();showTab();}
+function renderAll(){renderTimer();renderStats();renderStruct();renderPlayers();renderCash();if(curTab==='results')renderResults();showTab();}
 
 /* ---------- шторка ---------- */
-function openSheet(html){$('sheet').innerHTML='<div class="grab"></div>'+html;document.body.classList.add('open');hap('soft');}
+function openSheet(html){$('sheet').scrollTop=0;$('sheet').innerHTML='<div class="grab"></div>'+html;document.body.classList.add('open');hap('soft');}
 function closeSheet(){document.body.classList.remove('open');const a=document.activeElement;a&&a.blur&&a.blur();}
 const find=id=>S.players.find(p=>p.id===id);
 
@@ -531,7 +583,18 @@ const A={
     else S.players.push({id,name,entries:1,out:false,outAt:0});
     f.value='';f.focus();hap('ok');toast(name+' в игре');save();renderAll();
   },
-  bust(el){const p=find(el.dataset.id);if(!p)return;p.out=true;p.outAt=Date.now();hap('medium');save();renderAll();closeSheet();
+  addon(el){
+    sync();
+    const p=find(el.dataset.id);
+    if(!p||p.out||p.addon||!addonOpen())return;
+    p.addon={price:S.cfg.addonPrice,chips:S.cfg.addonChips};
+    hap('ok');save();renderAll();toast(p.name+': +'+n(p.addon.chips)+' фишек');
+  },
+  unaddon(el){
+    const p=find(el.dataset.id);if(!p)return;
+    delete p.addon;save();renderAll();closeSheet();
+  },
+  bust(el){const p=find(el.dataset.id);if(!p||p.out||active().length<=1)return;p.out=true;p.outAt=Date.now();hap('medium');save();renderAll();closeSheet();
     const a=active();if(a.length===1&&S.players.length>1){hap('ok');chime();toast('🏆 Победитель: '+a[0].name);}},
   reentry(el){const p=find(el.dataset.id);if(!p)return;
     if(!reOpen()){toast('Реентри уже закрыто');hap('warn');return;}
@@ -539,12 +602,13 @@ const A={
     p.entries++;p.out=false;p.outAt=0;hap('ok');toast(p.name+': реентри '+(p.entries-1)+' / '+S.cfg.maxRe);save();renderAll();closeSheet();},
   unbust(el){const p=find(el.dataset.id);if(!p)return;p.out=false;p.outAt=0;hap('soft');save();renderAll();closeSheet();},
   unre(el){const p=find(el.dataset.id);if(!p||p.entries<2)return;p.entries--;hap('soft');save();renderAll();closeSheet();},
-  delplayer(el){S.players=S.players.filter(p=>p.id!==el.dataset.id);hap('medium');save();renderAll();closeSheet();},
+  delplayer(el){if(S.rent?.payer===el.dataset.id)delete S.rent;S.players=S.players.filter(p=>p.id!==el.dataset.id);hap('medium');save();renderAll();closeSheet();},
   player(el){
     const p=find(el.dataset.id);if(!p)return;const id=p.id,re=p.entries-1;
-    let h='<h3>'+esc(p.name)+'</h3><p class="lbl" style="margin:-8px 0 16px">Входов: '+p.entries+' · внесено '+n(p.entries*S.cfg.buyin)+' ₽</p>';
-    if(!p.out)h+='<button class="btn pri" data-act="bust" data-id="'+id+'">Вылет</button>';
-    else{
+    let h='<h3>'+esc(p.name)+'</h3><p class="lbl" style="margin:-8px 0 16px">Входов: '+p.entries+' · внесено '+n(paid(p))+' ₽</p>';
+    if(p.addon)h+='<button class="btn" data-act="unaddon" data-id="'+id+'">Отменить аддон ('+n(p.addon.price)+' ₽)</button>';
+    if(!p.out&&active().length>1)h+='<button class="btn pri" data-act="bust" data-id="'+id+'">Вылет</button>';
+    else if(p.out){
       if(reOpen()&&re<S.cfg.maxRe)h+='<button class="btn pri" data-act="reentry" data-id="'+id+'">Реентри (+'+n(S.cfg.buyin)+' ₽)</button>';
       h+='<button class="btn" data-act="unbust" data-id="'+id+'">Отменить вылет</button>';
     }
@@ -571,7 +635,10 @@ const A={
   },
   jump(el){closeSheet();go(+el.dataset.i);},
   dellevel(el){
-    const i=+el.dataset.i;S.levels.splice(i,1);
+    const i=+el.dataset.i;
+    if(S.levels[i].type==='level'&&levelNo(i)<=S.cfg.addonLevel)
+      S.cfg.addonLevel=levelNo(i)===S.cfg.addonLevel?0:S.cfg.addonLevel-1;
+    S.levels.splice(i,1);
     if(i<S.t.idx)S.t.idx--;
     else if(i===S.t.idx){S.t.idx=Math.min(S.t.idx,S.levels.length-1);S.t.remain=dur(S.t.idx);if(S.t.running)S.t.endAt=Date.now()+S.t.remain;}
     hap('medium');save();renderAll();closeSheet();
@@ -590,6 +657,10 @@ const A={
       '<div class="fld"><label>Стартовый стек</label><input id="f-stack" inputmode="numeric" value="'+c.stack+'"></div></div>'+
       '<div class="cols"><div class="fld"><label>Макс. реентри</label><input id="f-maxre" inputmode="numeric" value="'+c.maxRe+'"></div>'+
       '<div class="fld"><label>Реентри до уровня</label><input id="f-reuntil" inputmode="numeric" value="'+c.reUntil+'"></div></div>'+
+      '<div class="fld"><label for="f-addon-level">Аддон · один раз за турнир</label><select id="f-addon-level">'+
+      '<option value="0">Без аддона</option>'+S.levels.map((l,i)=>l.type==='level'?'<option value="'+levelNo(i)+'" '+(levelNo(i)===c.addonLevel?'selected':'')+'>Уровень '+levelNo(i)+' · '+n(l.sb)+' / '+n(l.bb)+'</option>':'').join('')+'</select></div>'+
+      '<div class="cols"><div class="fld"><label for="f-addon-price">Цена аддона, ₽</label><input id="f-addon-price" inputmode="numeric" value="'+c.addonPrice+'"></div>'+
+      '<div class="fld"><label for="f-addon-chips">Фишек за аддон</label><input id="f-addon-chips" inputmode="numeric" value="'+c.addonChips+'"></div></div>'+
       '<div class="fld"><label>Длительность всех уровней, мин</label><input id="f-allmin" inputmode="numeric" placeholder="сейчас '+(first?first.min:15)+', оставьте пустым, чтобы не менять"></div>'+
       '<div class="sw"><span>Звуковой сигнал</span><button class="tg'+(c.sound?' on':'')+'" id="f-sound" data-act="sound"></button></div>'+
       '<button class="btn pri" data-act="savecfg">Сохранить</button>'+
@@ -599,6 +670,12 @@ const A={
   sound(el){el.classList.toggle('on');hap('sel');audio();},
   savecfg(){
     const c=S.cfg;
+    const level=+$('f-addon-level').value,price=+$('f-addon-price').value,chips=+$('f-addon-chips').value;
+    if(level&&![price,chips].every(v=>Number.isSafeInteger(v)&&v>0)){
+      toast('Укажите цену и фишки целыми числами больше нуля');return;
+    }
+    c.addonLevel=level;
+    if(level){c.addonPrice=price;c.addonChips=chips;}
     c.buyin=int('f-buyin',0,c.buyin);c.stack=int('f-stack',1,c.stack);
     c.maxRe=int('f-maxre',0,c.maxRe);c.reUntil=int('f-reuntil',0,c.reUntil);
     c.sound=$('f-sound').classList.contains('on');
@@ -613,10 +690,141 @@ const A={
   },
   resetall(el){
     if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Точно? Нажмите ещё раз';hap('warn');return;}
-    S.players=[];S.t={idx:0,remain:dur(0),running:false,endAt:0};hap('ok');save();wake();renderAll();closeSheet();toast('Новый турнир');
+    delete S.rent;S.players=[];S.t={idx:0,remain:dur(0),running:false,endAt:0};hap('ok');save();wake();renderAll();closeSheet();toast('Новый турнир');
   }
 };
 
+
+/* ---------- Финальный расчёт ---------- */
+function standings(){
+  const place=places(),{amts}=payouts(),count=S.players.length,rent=S.rent?.total||0;
+  // Остаток в рублях распределяем в порядке регистрации, независимо от мест.
+  return S.players.map((p,i)=>{
+    const share=Math.floor(rent/count)+(i<rent%count?1:0);
+    const rental=(p.id===S.rent?.payer?rent:0)-share;
+    const prize=amts[place[p.id]-1]||0;
+    return {p,place:place[p.id],rental,prize,net:prize+rental-paid(p)};
+  }).sort((a,b)=>a.place-b.place);
+}
+
+// В каждой связной группе из k игроков нужно минимум k−1 переводов.
+// Ищем максимум независимых групп с нулевым балансом. Получателей не более
+// четырёх (три призёра и плательщик аренды), поэтому разбиений не более 15.
+function minTransfers(rows){
+  const debts=rows.filter(r=>r.net<0).sort((a,b)=>a.net-b.net||b.place-a.place);
+  const credits=rows.filter(r=>r.net>0);
+  if(!debts.length&&!credits.length)return [];
+
+
+  function* partitions(i,groups){
+    if(i===credits.length){yield groups;return;}
+    yield* partitions(i+1,[...groups,[credits[i]]]);
+    for(let j=0;j<groups.length;j++){
+      const next=groups.slice();
+      next[j]=[...next[j],credits[i]];
+      yield* partitions(i+1,next);
+    }
+  }
+
+  function assign(groups){
+    const left=groups.map(g=>g.reduce((s,r)=>s+r.net,0));
+    const senders=groups.map(()=>[]),failed=new Set();
+    function fit(i){
+      if(i===debts.length)return true;
+      // При одинаковых остатках выбор конкретного получателя не важен.
+      const key=left.slice().sort((a,b)=>a-b).join(',');
+      if(failed.has(key))return false;
+      const amount=-debts[i].net;
+      for(let j=0;j<left.length;j++){
+        if(left[j]<amount||left.indexOf(left[j])<j)continue;
+        left[j]-=amount;
+        senders[j].push(debts[i]);
+        if(fit(i+1))return true;
+        senders[j].pop();
+        left[j]+=amount;
+      }
+      failed.add(key);
+      return false;
+    }
+    return fit(0)?senders:null;
+  }
+
+  const options=Array.from(partitions(0,[])).sort((a,b)=>b.length-a.length);
+  for(const groups of options){
+    if(groups.length>debts.length)continue;
+    const senders=assign(groups);
+    if(!senders)continue;
+    const plan=[];
+    groups.forEach((group,i)=>{
+      let j=0,due=group[0].net;
+      for(const debtor of senders[i]){
+        let amount=-debtor.net;
+        while(amount>0){
+          const sum=Math.min(amount,due);
+          plan.push({from:debtor.p,to:group[j].p,sum});
+          amount-=sum;due-=sum;
+          if(!due&&j+1<group.length)due=group[++j].net;
+        }
+      }
+    });
+    return plan;
+  }
+}
+
+function renderResults(){
+  const rows=standings(),rent=S.rent;
+  const name=p=>esc(p.name)+(rows.some(r=>r.p!==p&&r.p.name===p.name)?' №'+(S.players.indexOf(p)+1):'');
+  if(rows.some(r=>!Number.isSafeInteger(r.net))||rows.reduce((s,r)=>s+r.net,0)!==0){
+    $('scores').textContent='Проверьте суммы взносов и аренды';
+    $('transfers').textContent='';
+    $('transfer-title').textContent='';
+    $('final-bank').textContent='—';
+    $('rent-info').textContent='Изменить аренду';
+    return;
+  }
+  const plan=minTransfers(rows);
+  $('final-bank').textContent=n(bankTotal())+' ₽';
+  $('rent-info').innerHTML=rent?'Аренда · '+n(rent.total)+' ₽<small>Плательщик · '+name(find(rent.payer))+' · Изменить</small>':'+ Учесть аренду стола';
+  const reCount=Math.max(...rows.map(r=>r.p.entries-1));
+  const repeats=Array.from({length:reCount},(_,i)=>i+1);
+  const headers=['Игрок','Аренда','Вход',...repeats.map(i=>'Реентри '+i),'Аддон','Призовые','Итог'];
+  const header=labels=>'<table><thead><tr>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>';
+  const cell=v=>'<td>'+(v?n(v):'—')+'</td>';
+  $('scores').innerHTML=header(headers)+rows.map(({p,place,rental,prize,net})=>
+    '<tr><td>'+place+'. '+name(p)+'</td>'+cell(rental)+cell(-S.cfg.buyin)+
+    repeats.map(i=>cell(i<p.entries?-S.cfg.buyin:0)).join('')+cell(-(p.addon?.price||0))+cell(prize)+
+    '<td class="'+(net>0?'pos':net<0?'neg':'')+'">'+(net>0?'+':'')+n(net)+'</td></tr>'
+  ).join('')+'</tbody></table>';
+  $('transfer-title').textContent='Переводы · '+plan.length;
+  $('transfers').innerHTML=plan.length?header(['Кто','Сумма','Кому'])+plan.map(t=>
+    '<tr><td>'+name(t.from)+'</td><td>'+n(t.sum)+' ₽</td><td>'+name(t.to)+'</td></tr>'
+  ).join('')+'</tbody></table>':'<div class="empty">Переводы не нужны</div>';
+}
+Object.assign(A,{
+  results(){
+    if(!finished())return;
+    if(S.t.running)toggle();
+    renderResults();curTab='results';showTab();$('s-results').scrollTop=0;
+  },
+  rent(){
+    const r=S.rent;
+    openSheet('<h3>Аренда стола</h3>'+
+      '<div class="fld"><label for="f-rent">Общая стоимость, ₽</label><input id="f-rent" inputmode="numeric" placeholder="0" value="'+(r?.total||'')+'"></div>'+
+      '<div class="fld"><label for="f-payer">Кто оплатил</label><select id="f-payer"><option value="">Выберите игрока</option>'+
+      S.players.map((p,i)=>'<option value="'+p.id+'" '+(r?.payer===p.id?'selected':'')+'>'+(i+1)+'. '+esc(p.name)+'</option>').join('')+'</select></div>'+
+      '<p class="note" style="margin-bottom:16px">Делим поровну на всех, включая плательщика. Остаток по рублю добавляем первым в списке регистрации.</p>'+
+      '<button class="btn pri" data-act="saverent">Пересчитать</button>'+
+      (r?'<button class="btn" data-act="clearrent">Убрать аренду</button>':''));
+  },
+  saverent(){
+    const value=$('f-rent').value.trim(),total=Number(value),payer=$('f-payer').value;
+    if(!/^\d+$/.test(value)||!Number.isSafeInteger(total)){toast('Введите сумму в целых рублях');return;}
+    if(!total)return A.clearrent();
+    if(!find(payer)){toast('Выберите плательщика');return;}
+    S.rent={total,payer};save();closeSheet();renderResults();
+  },
+  clearrent(){delete S.rent;save();closeSheet();renderResults();}
+});
 
 /* ---------- КЭШ-ИГРА ---------- */
 const C=()=>S.cash;
@@ -753,7 +961,7 @@ let curTab='timer';
 function showTab(){
   const pre=S.mode==='cash'?'c-':'s-';
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===pre+curTab));
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===curTab));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(curTab==='results'?'players':curTab)));
   $('nav2').textContent=S.mode==='cash'?'Расчёт':'Структура';
 }
 function modeSeg(){
